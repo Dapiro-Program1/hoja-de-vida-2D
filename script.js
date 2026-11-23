@@ -14,14 +14,14 @@ const hubImage = createImage(hubBackground);
 // "y" y height están en coordenadas del MUNDO (igual que hub.png)
 const backgroundLayers = [
     {   // Nubes: se desplazan solas hacia la izquierda
-        image: createImage('./img/fondo/background_orange.png'),
+        image: createImage('./img/Fondo/background_orange.png'),
         parallax: 0.05,    // cuánto sigue a la cámara (0 = fijo)
         autoSpeed: -0.3,   // px por frame; negativo = izquierda
         y: 145, height: 350,
         offset: 0
     },
     {   // Montañas desérticas
-        image: createImage('./img/fondo/montanas.png'),
+        image: createImage('./img/Fondo/montanas.png'),
         parallax: 0.2,//Importante para que el fondo se mueva más lento que el personaje y las plataformas
         autoSpeed: 0,
         y: 280, height: 450,   // la base debería quedar cerca de ground.y
