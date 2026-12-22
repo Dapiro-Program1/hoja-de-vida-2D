@@ -1,9 +1,12 @@
+//https://www.youtube.com/watch?v=4q2vvZn5aoo&t=703s Link de donde saque el código
+//import platform from 'img/Desert_floor.png'
 const GAME_VERSION = "0.3.0";
 //Solo de esta manera pude ejecutar los sprites en el navegador porque el navegador los estaba interpretando como módulos javascript y no como imágenes PNG
 const spriteWalk = './img/Caminata_del_personaje.png';
 const spriteStand = './img/Animacion_del_avatar.png';
 const spriteJump = './img/Salto_del_personaje.png';
 const hubBackground = './img/hub.png';
+//Cambie onGround por isOnGround
 
 const imagePromises = [] // Cada imagen creada se registra aquí para saber cuándo terminó la carga
 const hubImage = createImage(hubBackground);
@@ -14,14 +17,14 @@ const hubImage = createImage(hubBackground);
 // "y" y height están en coordenadas del MUNDO (igual que hub.png)
 const backgroundLayers = [
     {   // Nubes: se desplazan solas hacia la izquierda
-        image: createImage('./img/Fondo/background_orange.png'),
+        image: createImage('./img/fondo/background_orange.png'),
         parallax: 0.05,    // cuánto sigue a la cámara (0 = fijo)
         autoSpeed: -0.3,   // px por frame; negativo = izquierda
         y: 145, height: 350,
         offset: 0
     },
     {   // Montañas desérticas
-        image: createImage('./img/Fondo/montanas.png'),
+        image: createImage('./img/fondo/montanas.png'),
         parallax: 0.2,//Importante para que el fondo se mueva más lento que el personaje y las plataformas
         autoSpeed: 0,
         y: 280, height: 450,   // la base debería quedar cerca de ground.y
@@ -37,11 +40,6 @@ function drawBackground() {
     c.fillStyle = sky
     c.fillRect(0, 0, canvas.width, canvas.height)
 
-    // Las capas se dibujan en coordenadas del MUNDO, escaladas por el zoom
-    c.save()
-    c.scale(view.zoom, view.zoom)
-    c.imageSmoothingEnabled = !PIXEL_ART
-
     backgroundLayers.forEach(layer => {
         const img = layer.image
         if (!img.complete || img.naturalWidth === 0) return // aún no carga o no existe
@@ -53,39 +51,27 @@ function drawBackground() {
         let x = (-camera.x * layer.parallax + layer.offset) % tileWidth//Esto es lo que permite que el fondo se mueva más lento que el personaje y las plataformas, creando un efecto de profundidad
         if (x > 0) x -= tileWidth
 
-        for (; x < view.width; x += tileWidth) {
+        for (; x < canvas.width; x += tileWidth) {
             // +1 evita rendijas entre mosaicos
             c.drawImage(img, Math.floor(x), layer.y - camera.y, tileWidth + 1, layer.height)
         }
     })
-
-    c.restore()
 }
 
 const canvas = document.querySelector('canvas')
 const c = canvas.getContext('2d')
 
+canvas.width = document.documentElement.clientWidth
+canvas.height = document.documentElement.clientHeight
+
+window.addEventListener('resize', () => {
+    canvas.width = document.documentElement.clientWidth
+    canvas.height = document.documentElement.clientHeight
+})
+
 //Tamaño fijo que tendrá el mundo
 const world_width = 3282
 const world_height = 800
-
-// =====================================================
-// VISTA: el zoom sale de la altura real de la ventana
-// =====================================================
-const VIEW_TOP = 150      // Parte alta del mundo que queda fuera de pantalla (antes era un camera.y fijo)
-const PIXEL_ART = true    // true = píxeles nítidos; false = suavizado. Compara y deja el que prefieras
-const view = { zoom: 1, width: 0 }   // width = cuánto mundo (en px del mundo) cabe a lo ancho
-
-function resizeCanvas() {
-    canvas.width = document.documentElement.clientWidth
-    canvas.height = document.documentElement.clientHeight
-    // La franja VIEW_TOP → world_height ocupa siempre toda la altura de la ventana
-    view.zoom = canvas.height / (world_height - VIEW_TOP)
-    view.width = canvas.width / view.zoom
-}
-
-resizeCanvas()
-window.addEventListener('resize', resizeCanvas)
 
 const gravity = 0.5 //Variable que define la gravedad
 
@@ -201,45 +187,6 @@ const platforms = [
     new platform(2260, 500, 660)
 ]
 
-class barrier {
-    constructor(x, y, width, height){
-        this.position = {x, y}
-        this.width = width
-        this.height = height
-    }
-}
-
-// Volúmenes sólidos aproximados a los escalones de las cajas en hub.png.
-const stairBarriers = [
-    // Escalera izquierda
-    new barrier(745, 695, 60, ground.y - 695),
-    new barrier(790, 660, 40, 35),
-    new barrier(830, 625, 25, 35),
-    new barrier(870, 590, 60, 35),
-
-    // Escalera derecha
-    new barrier(1315, 590, 30, 35),
-    new barrier(1345, 625, 40, 35),
-    new barrier(1370, 660, 50, 35),
-    new barrier(1400, 695, 60, ground.y - 695)
-]
-
-class platformBarrier {
-    constructor(x, y, width, height){
-        this.position = {x, y}
-        this.width = width
-        this.height = height
-    }
-}
-
-// Colisión sólida en los pisos señalados de ambos edificios.
-const buildingBarriers = [
-    new platformBarrier(902, 563, 420, 40),
-    new platformBarrier(2285, 703, 620, ground.y - 703)
-]
-
-const solidBarriers = [...stairBarriers, ...buildingBarriers]
-
 class Player {
     constructor() {
         // Estado físico (posición y movimiento)
@@ -345,9 +292,6 @@ class Player {
     update() {
         this.updateAnimation();
         //Movimiento dentro del mundo
-        const previousX = this.position.x;
-        const previousY = this.position.y;
-        const verticalMovement = this.velocity.y;
         this.position.x += this.velocity.x;
         this.position.y += this.velocity.y;
 
@@ -400,46 +344,6 @@ class Player {
                 this.isOnGround = true;
             }
         });
-
-        // Las escaleras son sólidas: bloquean los lados y la parte inferior,
-        // pero permiten aterrizar sobre sus escalones.
-        solidBarriers.forEach(barrier => {
-            const playerLeft = this.position.x;
-            const playerRight = playerLeft + this.width;
-            const playerTop = this.position.y;
-            const playerBottom = playerTop + this.height;
-            const barrierLeft = barrier.position.x;
-            const barrierRight = barrierLeft + barrier.width;
-            const barrierTop = barrier.position.y;
-            const barrierBottom = barrierTop + barrier.height;
-            const overlapsHorizontally = playerRight > barrierLeft && playerLeft < barrierRight;
-            const overlapsVertically = playerBottom > barrierTop && playerTop < barrierBottom;
-
-            if (
-                verticalMovement < 0 &&
-                previousY >= barrierBottom &&
-                playerTop < barrierBottom &&
-                overlapsHorizontally
-            ) {
-                this.position.y = barrierBottom;
-                this.velocity.y = 0;
-            } else if (
-                verticalMovement >= 0 &&
-                previousY + this.height <= barrierTop &&
-                playerBottom > barrierTop &&
-                overlapsHorizontally
-            ) {
-                this.position.y = barrierTop - this.height;
-                this.velocity.y = 0;
-                this.isOnGround = true;
-            } else if (overlapsVertically && this.velocity.x > 0 &&
-                previousX + this.width <= barrierLeft && playerRight > barrierLeft) {
-                this.position.x = barrierLeft - this.width;
-            } else if (overlapsVertically && this.velocity.x < 0 &&
-                previousX >= barrierRight && playerLeft < barrierRight) {
-                this.position.x = barrierRight;
-            }
-        });
         
         //Estado de animación
         if (!this.isOnGround) {
@@ -459,7 +363,7 @@ const player = new Player()
 
 const camera = {//Esto permitirá que la cámara mire cierta parte específica del mundo
     x:0,
-    y:VIEW_TOP   // Parte alta del mundo que se ve (ver "VISTA")
+    y:150
 }
 
 const keys = {
@@ -473,7 +377,7 @@ const keys = {
 // Son hitboxes invisibles
 // y = un poco por encima de la cabeza del jugador (ahí sale el aviso)
 // y + height = suelo donde pisa el jugador
-const DEBUG_ZONES = false // Dibuja las hitboxes.
+const DEBUG_ZONES = true // Dibuja las hitboxes.
 
 let gameState = 'PLAYING' // 'PLAYING' o la sección abierta: 'ABOUT', 'SKILLS'...
 let activeZone = null     // Zona donde está el jugador ahora mismo (o null)
@@ -500,7 +404,7 @@ const interactiveZones = [
         state: 'SKILLS',
         x: 940, y: 470, width: 95, height: 93,
         title: 'Lenguajes',
-        content: `<pre id ="skills-bar">
+        content: `<pre>
                    C++        ███████████<span class="bar-remainder">███</span>
                    Java       ███████<span class="bar-remainder">███████</span>
                    Python     █████████<span class="bar-remainder">█████</span>
@@ -514,7 +418,7 @@ const interactiveZones = [
         state: 'SKILLS 1',
         x: 1055, y: 470, width: 95, height: 93,
         title: 'Competencias',
-        content: `<pre id ="skills-bar-1">
+        content: `<pre>
                    Gestión del tiempo       ███████████<span class="bar-remainder">███</span>
                    Excel                    ███████<span class="bar-remainder">███████</span>
                    Base de datos            █████████<span class="bar-remainder">█████</span>
@@ -634,7 +538,7 @@ const interactiveZones = [
     }
 ]
 
-// Colisión AABB
+// Colisión AABB: ¿se solapan dos rectángulos?
 function rectsOverlap(a, b) {
     return a.x < b.x + b.width &&
            a.x + a.width > b.x &&
@@ -735,15 +639,12 @@ panelCloseBtn.addEventListener('click', () => {
     panelCloseBtn.blur() // Mismo caso que muteBtn: si conserva el foco, Espacio volvería a "hacer clic" en él
 })
 
-const isTouchDevice = matchMedia('(pointer: coarse)').matches
-
 function drawInteractionPrompt() {
     if (!activeZone || gameState !== 'PLAYING') return
 
-    const text = isTouchDevice ? 'Toca "Usar"' : 'Presiona Espacio'
-    // Se dibuja en coordenadas de pantalla (no del mundo) para que el texto conserve su tamaño con cualquier zoom
-    const x = (activeZone.x + activeZone.width / 2 - camera.x) * view.zoom
-    const y = (activeZone.y - camera.y) * view.zoom - 12
+    const text = 'Presiona Espacio'
+    const x = activeZone.x + activeZone.width / 2 - camera.x
+    const y = activeZone.y - camera.y - 12
 
     c.save()
     c.font = '16px monospace'
@@ -859,19 +760,6 @@ function dismissControlsHint() {
     controlsHint.classList.add('hidden')
 }
 
-// Acciones compartidas por el teclado y los botones táctiles
-function pressDirection(side, pressed) {   // side: 'left' | 'right'
-    keys[side].pressed = pressed
-    if (pressed) player.direction = side
-}
-
-function jump() {
-    if (player.isOnGround) {
-        player.velocity.y = -player.jumpForce
-        playSound(sounds.jump)
-    }
-}
-
 addEventListener('keydown', ({ keyCode, repeat, target }) => {
     startMusic()
     if (keyCode === 37 || keyCode === 38 || keyCode === 39) dismissControlsHint()
@@ -893,13 +781,20 @@ addEventListener('keydown', ({ keyCode, repeat, target }) => {
             if (!repeat && activeZone) openPanel(activeZone)
             break
         case 37: // izquierda
-            pressDirection('left', true)
+            keys.left.pressed = true
+            player.velocity.x = player.speed
+            player.direction = 'left'
             break
         case 39: // derecha
-            pressDirection('right', true)
+            keys.right.pressed = true
+            player.velocity.x = -player.speed
+            player.direction = 'right'
             break
         case 38: // salto
-            jump()
+            if (player.isOnGround) {
+                player.velocity.y = -player.jumpForce
+                playSound(sounds.jump)
+            }
             break
         case 77: // M: silenciar música
             toggleMusic()
@@ -922,35 +817,6 @@ addEventListener('keyup', ({ keyCode }) => {
     }
 })
 
-// =====================================================
-// CONTROLES TÁCTILES (solo se muestran en pantallas táctiles, ver CSS)
-// =====================================================
-const touchActions = {
-    left:     { down: () => pressDirection('left', true),  up: () => pressDirection('left', false) },
-    right:    { down: () => pressDirection('right', true), up: () => pressDirection('right', false) },
-    jump:     { down: jump },
-    interact: { down: () => { if (activeZone) openPanel(activeZone) } }
-}
-
-document.querySelectorAll('#touch-controls button').forEach(button => {
-    const action = touchActions[button.dataset.action]
-
-    button.addEventListener('pointerdown', (event) => {
-        event.preventDefault()
-        startMusic()
-        dismissControlsHint()
-        if (gameState !== 'PLAYING') return
-        button.setPointerCapture(event.pointerId)   // el soltar se detecta aunque el dedo se deslice fuera del botón
-        action.down()
-    })
-
-    // Soltar siempre se procesa, incluso si entretanto se abrió un panel
-    button.addEventListener('pointerup', () => action.up?.())
-    button.addEventListener('pointercancel', () => action.up?.())
-})
-
-document.getElementById('touch-controls').addEventListener('contextmenu', (event) => event.preventDefault())
-
 const FRAME_TIME = 1000 / 60   // el juego está calibrado a 60 ticks por segundo
 let lastTime = 0
 
@@ -966,11 +832,6 @@ function animate(timestamp = 0) {
 
 
     drawBackground()
-
-    // Todo lo que vive en el mundo se dibuja escalado por el zoom (ver "VISTA")
-    c.save()
-    c.scale(view.zoom, view.zoom)
-    c.imageSmoothingEnabled = !PIXEL_ART
 
     //Dibujar fondo del HUB con tamaño de 3282 × 800 y se desplaza visualmente con la posición de la cámara
     c.drawImage(
@@ -999,26 +860,36 @@ function animate(timestamp = 0) {
     checkInteractiveZones()
     updateLogo()
     drawZonesDebug()
-
-    c.restore()   // Fin del mundo: lo siguiente se dibuja en coordenadas de pantalla
-
     drawInteractionPrompt()
     drawLogo()
 
     // Actualizar cámara
-    camera.x = player.position.x - view.width / 2
+    camera.x = player.position.x - canvas.width / 2
 
-    //Límite derecho (view.width es el ancho del mundo que cabe en pantalla con el zoom actual)
-    const maxCameraX = world_width - view.width
+    //Límite izquierdo de la cámara
+    if(camera.x < 0){//Evita que la cámara mire antes del inicio del mundo
+        camera.x = 0
+    }
+
+    //Límite derecho
+    const maxCameraX = world_width - canvas.width
 
     if(camera.x > maxCameraX){
         camera.x = maxCameraX
     }
+    /*
+    El world_width es de 3282, si el canvas.x llega a medir 730, entonces:
 
-    //Límite izquierdo de la cámara. Va al final: si la vista fuera más ancha que el mundo, gana el 0
-    if(camera.x < 0){//Evita que la cámara mire antes del inicio del mundo
-        camera.x = 0
-    }
+    maxCameraX = 3282 - 730
+    maxCameraX = 2552
+
+    La cámara puede llegar hasta a 2552, pero no
+     */
+
+   /* const maxCamera = hubImage.width * HUB_SCALE - canvas.width
+
+    if(cameraX > maxCamera) cameraX = maxCamera*/
+
 }
 
 const loadingScreen = document.getElementById('loading')
@@ -1029,3 +900,19 @@ Promise.all(imagePromises).then(() => {
     animate()
     setTimeout(dismissControlsHint, 10000) // Ver 6.3.4
 })
+
+/*
+if(keys.right.pressed){ //Este framento de código se encarga de simular un entorno de desplazamiento lateral usando el scrolling del escenario
+            scrollOffset += 5
+            platforms.forEach((platform) => {
+            platform.draw()//Dibuja la plataforma
+            platform.position.x -= 5//Mueve las plataformas a la izquierda
+            })
+        }else if(keys.left.pressed){
+            scrollOffset -= 5
+            
+            platforms.forEach((platform) => {
+            platform.draw()//Dibuja la plataforma
+            platform.position.x += 5//Mueve las plataformas a la derecha
+            })
+        } */
